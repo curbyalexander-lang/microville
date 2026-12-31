@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { books, interestDue, newAccount, settle } from '../src/lib/engine.js';
-import { toCsv, gradingRows, portfolioHtml } from '../src/lib/export.js';
-import { SETTINGS, STORE, WEEKS } from '../src/lib/plan.js';
+import { books, interestDue, newAccount, settle } from '../web/src/lib/engine.js';
+import { toCsv, gradingRows, portfolioHtml } from '../web/src/lib/export.js';
+import { SETTINGS, STORE, WEEKS } from '../web/src/lib/plan.js';
 
 const allOn = { ...SETTINGS, marketOn: true, storeOn: true, savingsOn: true, businessOn: true, sharesOn: true };
 const cls = (s = {}) => ({ settings: { ...allOn, ...s }, store: STORE, fund: 0 });

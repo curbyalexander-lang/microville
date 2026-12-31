@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { initializeApp } from 'firebase/app';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, Timestamp } from 'firebase/firestore';
-import { config, connectAuth } from '../src/lib/firebase.js';
-import * as bank from '../src/lib/bank.js';
-import { newAccount } from '../src/lib/engine.js';
+import { config, connectAuth } from '../web/src/lib/firebase.js';
+import * as bank from '../web/src/lib/bank.js';
+import { newAccount } from '../web/src/lib/engine.js';
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, 'run through the emulator');
 const person = (name) => {

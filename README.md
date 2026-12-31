@@ -30,4 +30,6 @@ If you change `firestore.rules`, paste the new version into the Firebase console
 
 ## For developers
 
+The source is in `web/`. GitHub Pages serves the built site from the top level of `main`, so after a change run `npm run build` and commit `index.html` and `assets/` too.
+
 `npm install`, then `npm run dev`. Tests need Java 25 and use a local copy of Firebase, never the real one: `npm test` checks the economy and the security rules, and `npm run test:e2e` runs a full class with 19 browsers (needs Playwright).
