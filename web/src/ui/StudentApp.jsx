@@ -5,7 +5,7 @@ import { changePassword, saveReflection, sendRequest, takeBack, updateGroup } fr
 import { byTime } from '../lib/export.js';
 import { cr, holdings, interestDue } from '../lib/engine.js';
 import { currentWeek, FINAL, niceDate, today, WEEKS } from '../lib/plan.js';
-import { Field, Ledger, Note, Num, Saved, Street, Tabs, useAction, useLive } from './shared.jsx';
+import { Field, Ledger, Logo, Note, Num, Saved, Street, Tabs, useAction, useLive } from './shared.jsx';
 
 const NAMES = {
   deposit: 'Save', withdraw: 'Take from savings', store: 'Buy', donate: 'Donate', pay: 'Pay',
@@ -43,7 +43,7 @@ export function StudentApp({ classId, me, onSignOut, embedded = false }) {
   const group = sorted.find((g) => g.id === self.groupId);
 
   return <div class="app">
-    <header class="top"><div class="who"><h1>Microville</h1><p>{self.nickname}<small>{[group?.name, self.job].filter(Boolean).join(', ') || 'No group yet'}</small></p></div><Street /></header>
+    <header class="top"><div class="who"><Logo /><p>{self.nickname}<small>{[group?.name, self.job].filter(Boolean).join(', ') || 'No group yet'}</small></p></div><Street /></header>
     <Tabs tabs={tabs} now={shown} onPick={setTab} />
     <p class={`sign ${open ? 'open' : ''}`}>{open ? 'The bank is open. Credits can move today.' : 'The bank is closed. Credits move only on Tuesdays in class.'}</p>
     <main>

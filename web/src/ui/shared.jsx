@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { onSnapshot } from 'firebase/firestore';
 import { explain } from '../lib/bank.js';
+import logo from '../logo.svg';
 
 const read = (d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) });
 
@@ -104,3 +105,5 @@ export function Ledger({ rows, empty, first = 'Date' }) {
 }
 
 export const Street = () => <div class="street" aria-hidden="true" />;
+
+export const Logo = () => <h1 class="logo"><img src={logo} alt="Microville" /></h1>;

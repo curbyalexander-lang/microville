@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { claimSite, forgotInstructor, join, signInInstructor, signInStudent, siteHasOwner } from '../lib/bank.js';
-import { Field, Note, Street, useAction } from './shared.jsx';
+import { Field, Logo, Note, Street, useAction } from './shared.jsx';
 
 export function SignIn() {
   const [mode, setMode] = useState('in');
   return <div class="door">
-    <header><h1>Microville</h1><Street /></header>
+    <header><Logo /><Street /></header>
     <main>
       {mode === 'teach' ? <Instructor /> : <Student key={mode} joining={mode === 'join'} setMode={setMode} />}
       <p class="alt"><button type="button" class="link" onClick={() => setMode(mode === 'teach' ? 'in' : 'teach')}>

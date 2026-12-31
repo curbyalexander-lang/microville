@@ -35,6 +35,7 @@ let failed = false;
 let t; let first;
 try {
   t = await visit({ viewport: { width: 1200, height: 850 } });
+  await shot(t, 'signin-wide');
   await btn(t, 'Instructor sign-in').click();
   await t.getByLabel('Email').fill('prof@example.com');
   await t.getByLabel('Password').fill('correct horse battery');

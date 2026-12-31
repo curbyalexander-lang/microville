@@ -8,7 +8,7 @@ import { currentWeek, FINAL, isTuesday, JOBS, niceDate, NO_CLASS, SWITCHES, swit
 import { DemoBar, MakeDemo } from './Demo.jsx';
 import { Outline } from './Outline.jsx';
 import { StudentApp } from './StudentApp.jsx';
-import { Confirm, Field, Ledger, Note, Num, Saved, Street, Tabs, useAction, useLive } from './shared.jsx';
+import { Confirm, Field, Ledger, Logo, Note, Num, Saved, Street, Tabs, useAction, useLive } from './shared.jsx';
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
@@ -24,7 +24,7 @@ export function InstructorApp({ isOwner, onSignOut }) {
   // While the demo is being rebuilt its class briefly disappears.
   const [resetting, setResetting] = useState(false);
   return <div class="app wide">
-    <header class="top"><div class="who"><h1>Microville</h1>
+    <header class="top"><div class="who"><Logo />
       <div class="row">{list.length > 0 && <select aria-label="Class" value={cls ? cls.id : picked === 'newdemo' ? 'newdemo' : 'new'} onChange={(e) => pick(e.currentTarget.value)}>
         {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">New class…</option>{!list.some((c) => c.demo) && <option value="newdemo">Demo class…</option>}</select>}
         <button class="quiet light" onClick={onSignOut}>Sign out</button></div></div><Street /></header>

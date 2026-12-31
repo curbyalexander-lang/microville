@@ -15,11 +15,11 @@ small { display: block; color: var(--soft); font-size: .875rem; }
 
 /* Header: the main street */
 .top, .door > header { background: var(--pine); color: #fff; position: relative; overflow: hidden; }
-.top h1 { font-size: 1.5rem; }
+.logo { line-height: 0; } .logo img { height: 2.5rem; width: auto; }
 .who { display: flex; justify-content: space-between; gap: 1rem; align-items: center; flex-wrap: wrap; padding: 1rem clamp(1rem, 4vw, 2rem) .25rem; max-width: 68rem; margin: auto; }
 .who p { text-align: right; font-weight: 700; } .who small { color: #c9ddd3; font-weight: 400; }
 .street { height: 3.5rem; background: url('./street.svg') center bottom / auto 100% repeat-x; }
-.door h1 { font-size: clamp(2.6rem, 11vw, 4.25rem); letter-spacing: -.03em; text-align: center; padding: 2.5rem 1rem 1rem; }
+.door .logo { text-align: center; padding: 2.25rem 1.5rem 1.25rem; } .door .logo img { height: auto; width: min(24rem, 100%); }
 .door .street { height: 6rem; }
 .door main { max-width: 25rem; margin: 2rem auto; padding: 0 1.25rem; display: grid; gap: 1.5rem; }
 .alt { border-top: 1px solid var(--rule); padding-top: 1rem; }
