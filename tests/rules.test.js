@@ -175,6 +175,52 @@ test('password reset keeps the account and retires the old sign-in', async () =>
   assert.deepEqual((await getDoc(at(ann, 'accounts', A))).data(), before);
 });
 
+test('only News Reporters post news, and only Archivists add photos', async () => {
+  const post = { kind: 'Instructions', title: 'Hello', body: 'https://example.com' };
+  const pic = { thumb: new Uint8Array(500), data: new Uint8Array(5000) };
+  const about = { caption: 'Bookmarks', week: 1, groupId: 'g1' };
+  const list = async (p, n) => (await getDocs(collection(p.db, 'classes', c, n))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  await denied(ann.do(() => bank.savePost(c, A, post)));
+  await denied(ann.do(() => bank.addPhoto(c, A, pic, about)));
+  await denied(updateDoc(at(ann, 'members', A), { job: 'Archivist' }));
+  await teacher.do(() => bank.updateMember(c, A, { job: 'News reporter' }));
+  await teacher.do(() => bank.updateMember(c, B, { job: 'Archivist' }));
+  await ann.do(() => bank.savePost(c, A, post));
+  await denied(ann.do(() => bank.savePost(c, B, post)));
+  await denied(ann.do(() => bank.savePost(c, 'staff', post)));
+  await denied(ann.do(() => bank.savePost(c, A, { ...post, pinned: true })));
+  await denied(ann.do(() => bank.addPhoto(c, A, pic, about)));
+  await denied(bo.do(() => bank.savePost(c, B, post)));
+  await bo.do(() => bank.addPhoto(c, B, pic, about));
+  await denied(bo.do(() => bank.addPhoto(c, A, pic, about)));
+  await denied(bo.do(() => bank.addPhoto(c, B, { ...pic, data: new Uint8Array(950000) }, about)));
+  await denied(setDoc(at(bo, 'photoData', 'loose'), { data: 'x' }));
+  // Classmates can look; strangers can't.
+  const [mine] = await list(bo, 'feed'); const [photo] = await list(ann, 'photos');
+  assert.equal(mine.title, 'Hello');
+  assert.equal((await ann.do(() => bank.fullPhoto(c, photo.id))).toUint8Array().length, 5000);
+  for (const n of ['feed', 'photos', 'photoData']) await denied(getDocs(collection(stranger.db, 'classes', c, n)));
+  await denied(getDoc(at(stranger, 'photoData', photo.id)));
+  // Instructors' own posts are theirs alone.
+  await teacher.do(() => bank.savePost(c, 'staff', { ...post, title: 'From the instructor', pinned: true }));
+  const official = (await list(ann, 'feed')).find((p) => p.by === 'staff');
+  await denied(ann.do(() => bank.savePost(c, A, { ...post, pinned: true }, official)));
+  await denied(ann.do(() => bank.deletePost(c, official.id)));
+  await ann.do(() => bank.savePost(c, A, { ...post, title: 'Edited' }, mine));
+  await bo.do(() => bank.editPhoto(c, photo.id, { ...about, caption: 'New caption' }));
+  // When the jobs change hands, so do the rights, at once.
+  await teacher.do(() => bank.updateMember(c, A, { job: 'Archivist' }));
+  await teacher.do(() => bank.updateMember(c, B, { job: 'News reporter' }));
+  await denied(ann.do(() => bank.savePost(c, A, post, mine)));
+  await denied(bo.do(() => bank.deletePhoto(c, photo.id)));
+  await bo.do(() => bank.savePost(c, B, { ...post, title: 'By the next reporter' }, mine));
+  await ann.do(() => bank.deletePhoto(c, photo.id));
+  assert.equal((await getDocs(collection(teacher.db, 'classes', c, 'photoData'))).size, 0);
+  await ann.do(() => bank.addPhoto(c, A, pic, about));
+  await teacher.do(() => bank.updateMember(c, A, { job: '' }));
+  await teacher.do(() => bank.updateMember(c, B, { job: '' }));
+});
+
 test('a TA can run the class, but cannot add instructors or take over', async () => {
   const ta = person('ta');
   await denied(ann.do(() => bank.addInstructor('sneaky@example.com', 'Sneaky')));
@@ -240,7 +286,7 @@ test('removing a student and deleting a class leave nothing behind', async () =>
   await denied(getDoc(doc(bo.db, 'classes', c)));
   assert.equal((await getDoc(at(teacher, 'groups', 'g1'))).data().sharesSold, 0);
   await teacher.do(() => bank.deleteClass(cls));
-  for (const n of ['members', 'accounts', 'ledger', 'requests', 'reflections', 'groups', 'bizLedger']) assert.equal((await getDocs(collection(teacher.db, 'classes', c, n))).size, 0, n);
+  for (const n of ['members', 'accounts', 'ledger', 'requests', 'reflections', 'groups', 'bizLedger', 'feed', 'photos', 'photoData']) assert.equal((await getDocs(collection(teacher.db, 'classes', c, n))).size, 0, n);
   assert.equal((await getDocs(collection(teacher.db, 'users'))).size, 0);
   assert.equal((await getDoc(doc(teacher.db, 'codes', code))).exists(), false);
 });

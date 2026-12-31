@@ -31,6 +31,10 @@ export const JOBS = [
   { name: 'Timekeeper', people: 1, well: 'Each step ends on time' },
 ];
 
+// These two jobs unlock editing. firestore.rules checks the same names.
+export const REPORTER = 'News reporter';
+export const ARCHIVIST = 'Archivist';
+
 export const STORE = [
   ['Choose your seat for the day', 5],
   ['Pick the music before class', 5],

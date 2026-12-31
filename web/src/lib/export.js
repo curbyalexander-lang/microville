@@ -19,16 +19,17 @@ const allWeeks = [...WEEKS, FINAL];
 const label = (w) => (w.n === 14 ? 'Final' : `Week ${w.n}`);
 
 // One row per student: who wrote what, and what their account did.
-export function gradingRows({ members, accounts, groups, ledger, reflections }) {
+export function gradingRows({ members, accounts, groups, ledger, reflections, feed = [], photos = [] }) {
   const texts = new Map(reflections.map((r) => [r.id, r]));
   const head = ['Nickname', 'Group', 'Job', 'Sentences written', ...allWeeks.map((w) => `${label(w)}: ${w.idea}`),
-    'Paydays', 'Account entries', 'To spend', 'Savings', 'Share value'];
+    'Paydays', 'Account entries', 'To spend', 'Savings', 'Share value', 'News posts', 'Photos added'];
   return [head, ...[...members].sort(byName).map((m) => {
     const a = accounts.find((x) => x.id === m.id) || { cash: 0, savings: 0, shares: {} };
     const mine = ledger.filter((l) => l.memberId === m.id);
     const written = allWeeks.map((w) => texts.get(`${m.id}_${w.n}`)?.text?.trim() || '');
     return [m.nickname, groupName(groups, m.groupId), m.job, written.slice(0, 13).filter(Boolean).length, ...written,
-      mine.filter((l) => l.kind === 'Pay').length, mine.length, a.cash, a.savings, holdings(a, groups)];
+      mine.filter((l) => l.kind === 'Pay').length, mine.length, a.cash, a.savings, holdings(a, groups),
+      feed.filter((f) => f.by === m.id).length, photos.filter((p) => p.by === m.id).length];
   })];
 }
 
@@ -49,17 +50,20 @@ export function businessRows({ groups, bizLedger }) {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // A printable page per student: their writing, then their account history.
-export function portfolioHtml(cls, { members, accounts, groups, ledger, reflections }) {
+export function portfolioHtml(cls, { members, accounts, groups, ledger, reflections, feed = [], photos = [] }) {
   const pages = [...members].sort(byName).map((m) => {
     const a = accounts.find((x) => x.id === m.id) || { cash: 0, savings: 0, shares: {} };
     const notes = allWeeks.map((w) => {
       const r = reflections.find((x) => x.id === `${m.id}_${w.n}`);
       return r?.text?.trim() ? `<dt>${label(w)}: ${esc(w.idea)}</dt><dd>${esc(r.text)}<small>Last saved ${esc(when(r.updatedAt))}</small></dd>` : '';
     }).join('');
+    const posts = feed.filter((f) => f.by === m.id).map((f) => `<dt>${esc(f.title)}</dt><dd>${esc(f.body)}</dd>`).join('');
+    const pics = photos.filter((p) => p.by === m.id).map((p) => `<li>Week ${p.week}: ${esc(p.caption || 'No caption')}</li>`).join('');
     const rows = ledger.filter((l) => l.memberId === m.id).sort(byTime).map((l) =>
       `<tr><td>${esc(l.date)}</td><td>${esc(l.kind)}${l.memo ? ` (${esc(l.memo)})` : ''}</td><td>${l.cash}</td><td>${l.savings}</td><td>${l.cashAfter}</td><td>${l.savingsAfter}</td></tr>`).join('');
     return `<section><h2>${esc(m.nickname)}</h2><p>${esc(groupName(groups, m.groupId) || 'No group')}${m.job ? `, ${esc(m.job)}` : ''}. ${a.cash} to spend, ${a.savings} saved, ${holdings(a, groups)} in shares.</p>
 <h3>Writing</h3>${notes ? `<dl>${notes}</dl>` : '<p>Nothing written yet.</p>'}
+${posts ? `<h3>Newsfeed posts</h3><dl>${posts}</dl>` : ''}${pics ? `<h3>Photos added</h3><ul>${pics}</ul>` : ''}
 <h3>Account history</h3>${rows ? `<table><tr><th>Date</th><th>What happened</th><th>Spending</th><th>Savings</th><th>To spend after</th><th>Savings after</th></tr>${rows}</table>` : '<p>No entries yet.</p>'}</section>`;
   }).join('');
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(cls.name)} portfolios</title>

@@ -1,7 +1,7 @@
 // A class of 19 invented students, played forward through the real rules of
 // the economy, so the demo behaves exactly like a live class.
 import { books, interestDue, move, newAccount, Refusal, settle } from './engine.js';
-import { JOBS, SETTINGS, STORE, switchesFor, WEEKS } from './plan.js';
+import { JOBS, REPORTER, SETTINGS, STORE, switchesFor, WEEKS } from './plan.js';
 
 const NAMES = ['Acorn', 'Biscuit', 'Comet', 'Domino', 'Echo', 'Falcon', 'Ginger', 'Harbor', 'Indigo', 'Juniper',
   'Kestrel', 'Lantern', 'Maple', 'Nimbus', 'Otter', 'Pebble', 'Quill', 'Raven', 'Saffron'];
@@ -21,6 +21,12 @@ const WRITING = [
   ['The shortage raised our costs, so our investors got less.', 'I paid more for the same thing.'],
   ['We ran out of capital first.', 'We needed the other group’s labor to finish.'],
   ['When nobody could bid, I stopped trying.', 'Sharing equally felt fair but I had fewer choices.'],
+];
+
+const NEWS = [
+  ['Instructions', 'Before you leave today', 'Check that your balance is right and that you know your class job. Your journal entry is due before next Tuesday.'],
+  ['Announcement', 'Payday is every Tuesday', 'You are paid for a class job done well. If you miss class, you keep everything you have saved.'],
+  ['Instructions', 'This week’s journal', 'One or two sentences is enough. Say what you chose and why.'],
 ];
 
 export function random(seed) {
@@ -64,7 +70,8 @@ export function buildDemo(week, seed = 2027) {
   }));
   let cls = { name: 'Demo class', demo: true, code: '', joinOpen: false, settings: { ...SETTINGS }, store: STORE, fund: 0, autoApprove: true, bankDate: '' };
   const accounts = Object.fromEntries(members.map((m) => [m.id, newAccount()]));
-  const ledger = []; const bizLedger = []; const reflections = [];
+  const ledger = []; const bizLedger = []; const reflections = []; const feed = [];
+  const reporters = members.filter((m) => m.job === REPORTER);
   const post = (id, date, entry, key) => ledger.push({ key, row: { memberId: id, date, ...entry, cashAfter: accounts[id].cash, savingsAfter: accounts[id].savings } });
 
   for (const w of WEEKS.filter((x) => x.n < week)) {
@@ -121,7 +128,9 @@ export function buildDemo(week, seed = 2027) {
         return { ...g, cash: b.cashAfter, soldUnits: 0, soldFor: 0 };
       });
     }
+    const [kind, title, body] = NEWS[(w.n - 1) % NEWS.length];
+    feed.push({ date, kind, title, body, by: reporters[w.n % reporters.length].id, editedBy: '', pinned: false });
     for (const m of members) if (rng() > 0.15) reflections.push({ memberId: m.id, week: w.n, text: pickOne(rng, WRITING[w.n - 1]) });
   }
-  return { cls, groups, members, accounts, ledger, bizLedger, reflections };
+  return { cls, groups, members, accounts, ledger, bizLedger, reflections, feed };
 }

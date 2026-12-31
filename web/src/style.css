@@ -116,3 +116,16 @@ progress { width: 100%; height: 1rem; accent-color: var(--pine); }
 .demo { background: #fff3cf; border-bottom: 1.5px solid #e0c46c; padding: .8rem clamp(1rem, 4vw, 2rem); } .demo > * { width: 100%; max-width: 64rem; margin-inline: auto; } .demo .note.bad { color: #9d2a18; }
 .demo details { flex: none; }
 [hidden] { display: none !important; }
+
+/* Newsfeed */
+.post { border-top: 1px solid var(--rule); padding-top: 1.1rem; display: grid; gap: .55rem; } .post.pinned { border-top: 4px solid #f0b429; }
+.post h3 { font-size: 1.3rem; overflow-wrap: anywhere; } .post .body { white-space: pre-wrap; overflow-wrap: anywhere; } .post a { color: var(--sky); }
+.kind { font-size: .9rem; font-weight: 700; color: var(--pine-2); }
+
+/* Photo Album */
+.photos { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, 46%), 1fr)); }
+.photos figure { margin: 0; display: grid; gap: .35rem; align-content: start; } .photos figcaption { font-size: .95rem; overflow-wrap: anywhere; }
+.photos .pic { padding: 0; border: 0; background: var(--bar); border-radius: 6px; overflow: hidden; aspect-ratio: 4 / 3; } .photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+dialog { border: 0; border-radius: 10px; padding: 1rem; width: min(64rem, 96vw); max-height: 96dvh; overflow: auto; background: var(--paper); color: var(--ink); } dialog::backdrop { background: rgb(10 30 24 / .8); }
+dialog > div { display: grid; gap: .8rem; } dialog img { max-width: 100%; max-height: 72dvh; margin: auto; display: block; }
+@media (max-width: 30rem) { .tabs { flex-wrap: wrap; justify-content: center; } .tabs button { padding-inline: .6rem; } }

@@ -4,7 +4,9 @@ import { db } from '../lib/firebase.js';
 import { changePassword, saveReflection, sendRequest, takeBack, updateGroup } from '../lib/bank.js';
 import { byTime } from '../lib/export.js';
 import { cr, holdings, interestDue } from '../lib/engine.js';
-import { currentWeek, FINAL, niceDate, today, WEEKS } from '../lib/plan.js';
+import { ARCHIVIST, currentWeek, FINAL, niceDate, REPORTER, today, WEEKS } from '../lib/plan.js';
+import { Album } from './Album.jsx';
+import { News, useUnseen } from './News.jsx';
 import { Field, Ledger, Logo, Note, Num, Saved, Street, Tabs, useAction, useLive } from './shared.jsx';
 
 const NAMES = {
@@ -23,6 +25,7 @@ export function StudentApp({ classId, me, onSignOut, embedded = false }) {
   const requests = useLive(mine('requests'), [classId, me]);
   const notes = useLive(mine('reflections'), [classId, me]);
   const [tab, setTab] = useState('bank');
+  const unseen = useUnseen(classId, me, tab === 'news');
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, []);
 
@@ -37,8 +40,8 @@ export function StudentApp({ classId, me, onSignOut, embedded = false }) {
     classId, me, cls, s, open, account, members, groups: sorted, self,
     send: (r) => sendRequest(classId, me, r),
   };
-  const tabs = [['bank', 'My bank'], ...(s.storeOn ? [['store', 'Store']] : []),
-    ...(s.businessOn || s.sharesOn ? [['town', 'Businesses']] : []), ['journal', 'Journal']];
+  const tabs = [['bank', 'My bank'], ['news', 'News', unseen], ...(s.storeOn ? [['store', 'Store']] : []),
+    ...(s.businessOn || s.sharesOn ? [['town', 'Businesses']] : []), ['photos', 'Photos'], ['journal', 'Journal']];
   const shown = tabs.some(([id]) => id === tab) ? tab : 'bank';
   const group = sorted.find((g) => g.id === self.groupId);
 
@@ -48,6 +51,8 @@ export function StudentApp({ classId, me, onSignOut, embedded = false }) {
     <p class={`sign ${open ? 'open' : ''}`}>{open ? 'The bank is open. Credits can move today.' : 'The bank is closed. Credits move only on Tuesdays in class.'}</p>
     <main>
       {shown === 'bank' && <Bank ctx={ctx} ledger={ledger} requests={requests} onSignOut={onSignOut} embedded={embedded} />}
+      {shown === 'news' && <News classId={classId} me={me} members={members} canPost={self.job === REPORTER} />}
+      {shown === 'photos' && <Album cls={cls} me={me} members={members} groups={sorted} canPost={self.job === ARCHIVIST} />}
       {shown === 'store' && <Store ctx={ctx} />}
       {shown === 'town' && <Town ctx={ctx} />}
       {shown === 'journal' && <Journal ctx={ctx} notes={notes} />}

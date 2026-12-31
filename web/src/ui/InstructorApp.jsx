@@ -6,6 +6,8 @@ import { books, cr, holdings, interestDue } from '../lib/engine.js';
 import { businessRows, byTime, download, gradingRows, ledgerRows, portfolioHtml, toCsv } from '../lib/export.js';
 import { currentWeek, FINAL, isTuesday, JOBS, niceDate, NO_CLASS, SWITCHES, switchesFor, today, WEEKS } from '../lib/plan.js';
 import { DemoBar, MakeDemo } from './Demo.jsx';
+import { Album } from './Album.jsx';
+import { News } from './News.jsx';
 import { Outline } from './Outline.jsx';
 import { StudentApp } from './StudentApp.jsx';
 import { Confirm, Field, Ledger, Logo, Note, Num, Saved, Street, Tabs, useAction, useLive } from './shared.jsx';
@@ -70,12 +72,14 @@ function ClassView({ cls, isOwner, onGone, onReset }) {
   if (cls.demo && viewing) return <>{demo}{trouble && <p class="sign bad" role="alert">{trouble}</p>}<StudentApp key={viewing} classId={cls.id} me={viewing} embedded /></>;
   return <>
     {demo}
-    <Tabs now={tab} onPick={setTab} tabs={[['today', 'Bank day', ctx.pending.length], ['outline', 'Outline'], ['students', 'Students'], ['groups', 'Businesses'],
+    <Tabs now={tab} onPick={setTab} tabs={[['today', 'Bank day', ctx.pending.length], ['outline', 'Outline'], ['news', 'News'], ['photos', 'Photos'], ['students', 'Students'], ['groups', 'Businesses'],
       ['store', 'Store', ctx.owed.length], ['journal', 'Journal'], ['settings', 'Settings and export']]} />
     {trouble && <p class="sign bad" role="alert">{trouble}</p>}
     <main>
       {tab === 'today' && <Today ctx={ctx} />}
       {tab === 'outline' && <Outline />}
+      {tab === 'news' && <News classId={cls.id} me="staff" members={ctx.members} canPost />}
+      {tab === 'photos' && <Album cls={cls} me="staff" members={ctx.members} groups={ctx.groups} canPost />}
       {tab === 'students' && <Students ctx={ctx} />}
       {tab === 'groups' && <Groups ctx={ctx} />}
       {tab === 'store' && <StoreDesk ctx={ctx} />}
@@ -288,7 +292,7 @@ function Settings({ ctx, isOwner, onGone }) {
   const set = (k, v) => act.save(() => bank.updateClass(cls.id, { [`settings.${k}`]: v }), 'Saved.');
   const num = (k, label, hint, min = 0, max = 1000) => <Field label={label} hint={hint}><Saved number value={s[k]} min={min} max={max} onSave={(v) => set(k, v)} /></Field>;
   const save = (kind) => act.run(async () => {
-    const data = await bank.fetchAll(cls.id, ['members', 'accounts', 'groups', 'ledger', 'bizLedger', 'reflections']);
+    const data = await bank.fetchAll(cls.id, ['members', 'accounts', 'groups', 'ledger', 'bizLedger', 'reflections', 'feed', 'photos']);
     const file = `${cls.name.replace(/[^A-Za-z0-9]+/g, '-')}-${kind}-${today()}`;
     if (kind === 'portfolios') download(`${file}.html`, portfolioHtml(cls, data), 'text/html');
     else download(`${file}.csv`, toCsv({ students: gradingRows, history: ledgerRows, businesses: businessRows }[kind](data)), 'text/csv');

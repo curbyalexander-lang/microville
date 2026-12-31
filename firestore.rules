@@ -179,6 +179,73 @@ service cloud.firestore {
         allow write: if isStaff();
       }
 
+      // ---- Class jobs that come with editing rights ----
+      // The right follows the job: it starts when the instructor assigns the
+      // job and ends when the job moves to someone else.
+      function hasJob(c, job) {
+        return inClass(c)
+          && get(/databases/$(database)/documents/classes/$(c)/members/$(link().memberId)).data.job == job;
+      }
+
+      // Newsfeed: everyone in the class reads, News Reporters write.
+      match /feed/{id} {
+        allow read: if isStaff() || inClass(c);
+        allow create: if validPost(request.resource.data)
+          && (request.resource.data.createdAt == request.time || demoStaff(c))
+          && (isStaff() || (hasJob(c, 'News reporter')
+            && request.resource.data.by == link().memberId
+            && request.resource.data.pinned == false));
+        // Reporters share the feed, but can't change what an instructor posted.
+        allow update: if validPost(request.resource.data)
+          && request.resource.data.by == resource.data.by
+          && request.resource.data.createdAt == resource.data.createdAt
+          && (isStaff() || (hasJob(c, 'News reporter')
+            && resource.data.by != 'staff'
+            && request.resource.data.editedBy == link().memberId
+            && request.resource.data.pinned == resource.data.pinned));
+        allow delete: if isStaff() || (hasJob(c, 'News reporter') && resource.data.by != 'staff');
+      }
+      function validPost(d) {
+        return d.keys().hasOnly(['kind', 'title', 'body', 'by', 'editedBy', 'pinned', 'createdAt', 'updatedAt'])
+          && d.kind in ['Instructions', 'Announcement']
+          && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+          && d.body is string && d.body.size() <= 5000
+          && d.by is string && d.editedBy is string && d.pinned is bool
+          && d.updatedAt == request.time;
+      }
+
+      // Photo Album: everyone in the class looks, Archivists add and edit.
+      // The small preview and caption are here; the full picture is in photoData.
+      match /photos/{id} {
+        allow read: if isStaff() || inClass(c);
+        allow create: if validPhoto(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/classes/$(c)/photoData/$(id))
+          && (isStaff() || (hasJob(c, 'Archivist') && request.resource.data.by == link().memberId));
+        allow update: if validPhoto(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['caption', 'week', 'groupId'])
+          && (isStaff() || (hasJob(c, 'Archivist') && resource.data.by != 'staff'));
+        allow delete: if isStaff() || (hasJob(c, 'Archivist') && resource.data.by != 'staff');
+      }
+      function validPhoto(d) {
+        return d.keys().hasOnly(['caption', 'week', 'groupId', 'by', 'thumb', 'createdAt'])
+          && d.caption is string && d.caption.size() <= 200
+          && d.week is int && d.week >= 1 && d.week <= 13
+          && d.groupId is string && d.groupId.size() <= 20
+          && d.by is string
+          && d.thumb is bytes && d.thumb.size() <= 60000;
+      }
+      match /photoData/{id} {
+        allow get: if isStaff() || inClass(c);
+        allow list: if isStaff();
+        allow create: if (isStaff() || hasJob(c, 'Archivist'))
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is bytes && request.resource.data.data.size() <= 900000
+          && existsAfter(/databases/$(database)/documents/classes/$(c)/photos/$(id));
+        allow delete: if isStaff() || (hasJob(c, 'Archivist')
+          && !existsAfter(/databases/$(database)/documents/classes/$(c)/photos/$(id)));
+      }
+
       // Weekly sentences and the final explanation: private to the writer.
       match /reflections/{id} {
         allow read: if isStaff() || isStudent(c, resource.data.memberId);

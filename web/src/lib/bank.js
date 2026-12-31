@@ -1,6 +1,6 @@
 // Everything that writes to the database.
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, increment, query, runTransaction,
+  Bytes, collection, deleteDoc, doc, getDoc, getDocs, increment, query, runTransaction,
   serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import {
@@ -172,6 +172,36 @@ export const saveReflection = (classId, memberId, week, text) =>
   setDoc(at('classes', classId, 'reflections', `${memberId}_${week}`), {
     memberId, week, text, updatedAt: serverTimestamp(),
   });
+
+// ---- Newsfeed and Photo Album ---------------------------------------------
+// me is a student's id, or 'staff' for an instructor.
+export const savePost = (classId, me, { kind, title, body, pinned = false }, old) => {
+  const post = { kind, title: title.trim(), body: body.trim(), pinned, editedBy: old ? me : '', updatedAt: serverTimestamp() };
+  return old ? updateDoc(at('classes', classId, 'feed', old.id), post)
+    : setDoc(doc(col('classes', classId, 'feed')), { ...post, by: me, createdAt: serverTimestamp() });
+};
+export const deletePost = (classId, id) => deleteDoc(at('classes', classId, 'feed', id));
+
+export function addPhoto(classId, me, { thumb, data }, { caption, week, groupId }) {
+  const ref = doc(col('classes', classId, 'photos'));
+  const batch = writeBatch(db);
+  batch.set(ref, { caption: caption.trim(), week, groupId, by: me, thumb: Bytes.fromUint8Array(thumb), createdAt: serverTimestamp() });
+  batch.set(at('classes', classId, 'photoData', ref.id), { data: Bytes.fromUint8Array(data) });
+  return batch.commit();
+}
+export const editPhoto = (classId, id, { caption, week, groupId }) =>
+  updateDoc(at('classes', classId, 'photos', id), { caption: caption.trim(), week, groupId });
+export function deletePhoto(classId, id) {
+  const batch = writeBatch(db);
+  batch.delete(at('classes', classId, 'photos', id));
+  batch.delete(at('classes', classId, 'photoData', id));
+  return batch.commit();
+}
+export async function fullPhoto(classId, id) {
+  const snap = await getDoc(at('classes', classId, 'photoData', id));
+  if (!snap.exists()) throw new Refusal('That photo was deleted.');
+  return snap.data().data;
+}
 
 // ---- Settling -------------------------------------------------------------
 const line = (memberId, date, acct, entry) => ({
@@ -422,10 +452,13 @@ export async function removeMember(cls, member) {
 
 export async function deleteClass(cls) {
   const members = await getDocs(col('classes', cls.id, 'members'));
+  // Delete the pictures by id, rather than downloading them all to do it.
+  const photos = await getDocs(col('classes', cls.id, 'photos'));
+  for (const p of photos.docs) await deletePhoto(cls.id, p.id);
   if (!cls.demo) await setJoining(cls, false);
   await wipe([
     await getDocs(query(col('users'), where('classId', '==', cls.id))),
-    ...await Promise.all(['ledger', 'bizLedger', 'requests', 'reflections', 'accounts', 'groups'].map((n) => getDocs(col('classes', cls.id, n)))),
+    ...await Promise.all(['ledger', 'bizLedger', 'requests', 'reflections', 'accounts', 'groups', 'feed'].map((n) => getDocs(col('classes', cls.id, n)))),
     members,
   ]);
   const batch = writeBatch(db);
@@ -454,6 +487,7 @@ export async function startDemo(week, old) {
     ...Object.entries(d.accounts).map(([id, a]) => [at('classes', DEMO, 'accounts', id), a]),
     ...d.ledger.map((l, i) => [doc(col('classes', DEMO, 'ledger'), l.key || `h${i}`), { ...l.row, at: noon(l.row.date, i) }]),
     ...d.bizLedger.map((l, i) => [at('classes', DEMO, 'bizLedger', `h${i}`), { ...l, at: noon(l.date, i) }]),
+    ...d.feed.map(({ date, ...f }, i) => [at('classes', DEMO, 'feed', `n${i}`), { ...f, createdAt: noon(date, i), updatedAt: serverTimestamp() }]),
     ...d.reflections.map((r) => [at('classes', DEMO, 'reflections', `${r.memberId}_${r.week}`), { ...r, updatedAt: serverTimestamp() }]),
   ];
   for (let i = 0; i < writes.length; i += 400) {

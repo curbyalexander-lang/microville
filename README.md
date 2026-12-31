@@ -32,6 +32,8 @@ A class economy for an elementary social studies methods course. Each student ha
 
 The app stores nicknames, never real names or email addresses for students. Keep your own list of who is who somewhere else. Nothing in this repository is secret: the Firebase settings are meant to be public, and `firestore.rules` protects the data. Only instructor accounts can change credits.
 
+The Newsfeed and Photo Album follow the class jobs. Whoever has the News reporter or Archivist job on the Students tab can edit that page, and loses the right when the job moves on. Instructors can always edit both. Photos are made smaller in the browser, which also removes location details, and are kept in Firestore where only the class can see them.
+
 If you change `firestore.rules`, paste the new version into the Firebase console (Firestore, then Rules) and publish it. Nothing here does that for you.
 
 ## For developers
