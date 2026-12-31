@@ -1,0 +1,23 @@
+{
+  "name": "microville",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-microville",
+    "test": "firebase emulators:exec --only auth,firestore --project demo-microville \"node --test --test-concurrency=1 tests/*.test.js\"",
+    "test:e2e": "vite build --mode emulator --outDir dist-e2e && firebase emulators:exec --only auth,firestore --project demo-microville \"node tests/e2e.mjs\""
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+    "@fontsource/atkinson-hyperlegible": "^6.0.1",
+    "firebase": "^13.5.1",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "firebase-tools": "^16.0.1",
+    "vite": "^8.4.6"
+  }
+}

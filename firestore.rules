@@ -1,0 +1,172 @@
+rules_version = '2';
+
+// Microville security rules.
+//
+// The one idea behind this file: only the instructor's account can change
+// credits. Students never write a balance. They file a request ("save 5",
+// "buy a seat choice"), and the instructor's open page settles it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    function isOwner() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/config/owner)
+        && get(/databases/$(database)/documents/config/owner).data.uid == request.auth.uid;
+    }
+
+    // The signed-in student's link to a class. Missing for strangers.
+    function link() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function inClass(c) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && link().classId == c;
+    }
+    function isStudent(c, m) { return inClass(c) && link().memberId == m; }
+
+    function classData(c) {
+      return get(/databases/$(database)/documents/classes/$(c)).data;
+    }
+    function bankOpen(c) { return request.time < classData(c).bankOpenUntil; }
+
+    // ---- Instructor -------------------------------------------------------
+    // The first instructor account to claim the site owns it, permanently.
+    // Changing the owner afterwards takes the Firebase console.
+    match /config/owner {
+      allow get: if true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time;
+    }
+
+    // ---- Signing in and joining -------------------------------------------
+    // Readable one at a time by someone who already knows the code. Never listable.
+    match /codes/{code} {
+      allow get: if true;
+      allow list, write: if isOwner();
+    }
+    // Which password version a nickname is on. Holds only a number.
+    match /logins/{key} {
+      allow get: if true;
+      allow list, write: if isOwner();
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, update, delete: if isOwner();
+      allow create: if isOwner() || (
+        signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['classId', 'memberId'])
+        && request.resource.data.memberId == uid
+        && !exists(/databases/$(database)/documents/classes/$(request.resource.data.classId)/members/$(uid))
+        && existsAfter(/databases/$(database)/documents/classes/$(request.resource.data.classId)/members/$(uid))
+      );
+    }
+
+    match /classes/{c} {
+      allow get: if isOwner() || inClass(c);
+      allow list, write: if isOwner();
+
+      // What classmates may see about each other: nickname, group and job.
+      match /members/{m} {
+        allow read: if isOwner() || inClass(c);
+        allow update, delete: if isOwner();
+        allow create: if isOwner() || validJoin(c, m, request.resource.data);
+      }
+      function validJoin(c, m, d) {
+        let code = get(/databases/$(database)/documents/codes/$(d.code)).data;
+        return signedIn() && request.auth.uid == m
+          && d.keys().hasOnly(['nickname', 'slug', 'code', 'groupId', 'job', 'joinedAt'])
+          && code.classId == c && code.open == true
+          && d.nickname is string && d.nickname.size() >= 2 && d.nickname.size() <= 20
+          && d.nickname.matches('[A-Za-z0-9 ]+')
+          && d.nickname.lower().replace('[^a-z0-9]', '') == d.slug
+          && d.slug.size() >= 2
+          && request.auth.token.email.matches(d.slug + '[.]' + d.code.lower() + '[.]0@.*')
+          && d.groupId == null && d.job == '' && d.joinedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(m))
+          && existsAfter(/databases/$(database)/documents/classes/$(c)/accounts/$(m));
+      }
+
+      // Balances: private to each student and the instructor.
+      match /accounts/{m} {
+        allow get: if isOwner() || isStudent(c, m);
+        allow list, update, delete: if isOwner();
+        allow create: if isOwner() || (
+          signedIn() && request.auth.uid == m
+          && !exists(/databases/$(database)/documents/classes/$(c)/members/$(m))
+          && existsAfter(/databases/$(database)/documents/classes/$(c)/members/$(m))
+          && request.resource.data.keys().hasOnly(['cash', 'savings', 'shares', 'fresh'])
+          && request.resource.data.cash == 0
+          && request.resource.data.savings == 0
+          && request.resource.data.shares == {}
+          && request.resource.data.fresh == {'date': '', 'amount': 0}
+        );
+      }
+
+      match /ledger/{id} {
+        allow read: if isOwner() || isStudent(c, resource.data.memberId);
+        allow write: if isOwner();
+      }
+
+      match /requests/{id} {
+        allow read: if isOwner() || isStudent(c, resource.data.memberId);
+        allow update: if isOwner();
+        // A student may take back a request that has not been settled.
+        allow delete: if isOwner()
+          || (isStudent(c, resource.data.memberId) && resource.data.status == 'pending');
+        allow create: if isStudent(c, request.resource.data.memberId)
+          && bankOpen(c)
+          && validRequest(request.resource.data);
+      }
+      function validRequest(d) {
+        return d.keys().hasOnly(['memberId', 'type', 'amount', 'target', 'price', 'memo', 'status', 'createdAt'])
+          && d.type in ['deposit', 'withdraw', 'store', 'donate', 'pay', 'buyShares', 'sellShares', 'product']
+          && d.amount is int && d.amount >= 1 && d.amount <= 1000
+          && d.price is int && d.price >= 0 && d.price <= 1000
+          && d.target is string && d.target.size() <= 60
+          && d.memo is string && d.memo.size() <= 80
+          && d.status == 'pending'
+          && d.createdAt == request.time;
+      }
+
+      // A group runs its own business, but only the instructor touches its credits.
+      match /groups/{g} {
+        allow read: if isOwner() || inClass(c);
+        allow create, delete: if isOwner();
+        allow update: if isOwner() || (
+          inClass(c)
+          && get(/databases/$(database)/documents/classes/$(c)/members/$(link().memberId)).data.groupId == g
+          && bankOpen(c)
+          && classData(c).settings.businessOn == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['business', 'product', 'price'])
+          && request.resource.data.business is string && request.resource.data.business.size() <= 40
+          && request.resource.data.product is string && request.resource.data.product.size() <= 60
+          && request.resource.data.price is int
+          && request.resource.data.price >= 1 && request.resource.data.price <= 100
+        );
+      }
+      match /bizLedger/{id} {
+        allow read: if isOwner() || inClass(c);
+        allow write: if isOwner();
+      }
+
+      // Weekly sentences and the final explanation: private to the writer.
+      match /reflections/{id} {
+        allow read: if isOwner() || isStudent(c, resource.data.memberId);
+        allow delete: if isOwner();
+        allow create, update: if isStudent(c, request.resource.data.memberId)
+          && request.resource.data.keys().hasOnly(['memberId', 'week', 'text', 'updatedAt'])
+          && request.resource.data.week is int
+          && request.resource.data.week >= 1 && request.resource.data.week <= 14
+          && id == request.resource.data.memberId + '_' + string(request.resource.data.week)
+          && request.resource.data.text is string && request.resource.data.text.size() <= 3000
+          && request.resource.data.updatedAt == request.time;
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+# Microville
+
+A class economy for an elementary social studies methods course. Each student has a bank account that handles pay, savings, interest, purchases and shares. Groups run small businesses. Credits are separate from course grades.
+
+**Site:** https://curbyalexander-lang.github.io/microville/
+
+## Running a Tuesday
+
+1. Sign in as the instructor and choose **Bank day**, then **Open the bank**.
+2. Untick anyone absent and press the **Pay** button. Interest is added at the same time once savings are on.
+3. Leave the page open during class. It settles student requests as they arrive. If it closes, requests wait and are settled when you open it again.
+4. Mark purchases as delivered under **Store**. After a sales day, use **Businesses**, then **Settle and pay investors**.
+5. Close the bank, or let it close by itself at midnight.
+
+**Settings and export** turns on each part of the economy when the plan reaches it, changes any amount, and downloads files for grading.
+
+## How the rules of the economy work
+
+- Pay, prices, interest, item costs, share price and class tax can all be changed.
+- Savings earn 1 credit for every full 10 saved. A deposit starts earning the following week.
+- An absent student earns no pay, but their savings and shares carry on.
+- After a sales day, item costs and tax come out of sales. Half of any profit is divided equally among the shares that people own, in whole credits. The business keeps the rest.
+- Students can sell shares back to a business at the current price, if the business has the credits.
+
+## Privacy
+
+The app stores nicknames, never real names or email addresses for students. Keep your own list of who is who somewhere else. Nothing in this repository is secret: the Firebase settings are meant to be public, and `firestore.rules` protects the data. Only the instructor account can change credits.
+
+If you change `firestore.rules`, paste the new version into the Firebase console (Firestore, then Rules) and publish it. Nothing here does that for you.
+
+## For developers
+
+`npm install`, then `npm run dev`. Tests need Java 25 and use a local copy of Firebase, never the real one: `npm test` checks the economy and the security rules, and `npm run test:e2e` runs a full class with 19 browsers (needs Playwright).
