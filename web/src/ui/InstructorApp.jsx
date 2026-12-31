@@ -4,37 +4,46 @@ import { db } from '../lib/firebase.js';
 import * as bank from '../lib/bank.js';
 import { books, cr, holdings, interestDue } from '../lib/engine.js';
 import { businessRows, byTime, download, gradingRows, ledgerRows, portfolioHtml, toCsv } from '../lib/export.js';
-import { currentWeek, FINAL, isTuesday, JOBS, niceDate, NO_CLASS, SWITCHES, today, WEEKS } from '../lib/plan.js';
+import { currentWeek, FINAL, isTuesday, JOBS, niceDate, NO_CLASS, SWITCHES, switchesFor, today, WEEKS } from '../lib/plan.js';
+import { DemoBar, MakeDemo } from './Demo.jsx';
+import { Outline } from './Outline.jsx';
+import { StudentApp } from './StudentApp.jsx';
 import { Confirm, Field, Ledger, Note, Num, Saved, Street, Tabs, useAction, useLive } from './shared.jsx';
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
-export function InstructorApp({ onSignOut }) {
+export function InstructorApp({ isOwner, onSignOut }) {
   const classes = useLive(() => collection(db, 'classes'), []);
   const [picked, setPicked] = useState(() => localStorage.getItem('microville-class') || '');
   if (classes === undefined) return <p class="wait">Opening your classes…</p>;
   const list = [...(classes || [])].sort((a, b) => a.createdAt - b.createdAt);
   const pick = (id) => { localStorage.setItem('microville-class', id); setPicked(id); };
-  const cls = list.find((c) => c.id === picked) || (picked === 'new' ? null : list[list.length - 1]);
+  const real = list.filter((c) => !c.demo);
+  const adding = picked === 'new' || picked === 'newdemo';
+  const cls = list.find((c) => c.id === picked) || (adding ? null : real[real.length - 1] || list[0]);
+  // While the demo is being rebuilt its class briefly disappears.
+  const [resetting, setResetting] = useState(false);
   return <div class="app wide">
     <header class="top"><div class="who"><h1>Microville</h1>
-      <div class="row">{list.length > 0 && <select aria-label="Class" value={cls ? cls.id : 'new'} onChange={(e) => pick(e.currentTarget.value)}>
-        {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">New class…</option></select>}
+      <div class="row">{list.length > 0 && <select aria-label="Class" value={cls ? cls.id : picked === 'newdemo' ? 'newdemo' : 'new'} onChange={(e) => pick(e.currentTarget.value)}>
+        {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">New class…</option>{!list.some((c) => c.demo) && <option value="newdemo">Demo class…</option>}</select>}
         <button class="quiet light" onClick={onSignOut}>Sign out</button></div></div><Street /></header>
-    {cls ? <ClassView key={cls.id} cls={cls} onGone={() => pick('')} /> : <NewClass onMade={pick} />}
+    {resetting && <p class="wait">Rebuilding the demo class…</p>}
+    <div hidden={resetting}>{cls ? <ClassView key={cls.id} cls={cls} isOwner={isOwner} onGone={() => pick('')} onReset={setResetting} />
+      : resetting ? null : <main>{picked !== 'newdemo' && <NewClass onMade={pick} />}{!list.some((c) => c.demo) && <MakeDemo onMade={pick} />}{picked !== 'newdemo' && !list.length && <Instructors isOwner={isOwner} />}</main>}</div>
   </div>;
 }
 
 function NewClass({ onMade }) {
   const [name, setName] = useState('');
   const act = useAction();
-  return <main><form class="card" onSubmit={(e) => { e.preventDefault(); act.run(async () => onMade(await bank.createClass(name))); }}>
-    <h2>Set up a class</h2><p>It starts with four groups, the privileges store from your plan, and its own class code. Make a practice class first if you want to try things; you can delete it later.</p>
+  return <form class="card" onSubmit={(e) => { e.preventDefault(); act.run(async () => onMade(await bank.createClass(name))); }}>
+    <h2>Set up a class</h2><p>It starts with four groups, the privileges store from your plan, and its own class code. To try things first, use the demo class.</p>
     <Field label="Class name"><input value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} required /></Field>
-    <button disabled={act.busy || !name.trim()}>Create class</button><Note action={act} /></form></main>;
+    <button disabled={act.busy || !name.trim()}>Create class</button><Note action={act} /></form>;
 }
 
-function ClassView({ cls, onGone }) {
+function ClassView({ cls, isOwner, onGone, onReset }) {
   const base = ['classes', cls.id];
   const live = (name) => useLive(() => collection(db, ...base, name), [cls.id]);
   const members = live('members');
@@ -44,6 +53,7 @@ function ClassView({ cls, onGone }) {
   const day = useLive(() => (cls.bankDate ? query(collection(db, ...base, 'ledger'), where('date', '==', cls.bankDate)) : null), [cls.id, cls.bankDate]);
   const owed = useLive(() => query(collection(db, ...base, 'ledger'), where('delivered', '==', false)), [cls.id]);
   const [tab, setTab] = useState('today');
+  const [viewing, setViewing] = useState('');
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, []);
   const trouble = useTeller(cls, pending, members);
@@ -56,17 +66,21 @@ function ClassView({ cls, onGone }) {
     acct: Object.fromEntries(accounts.map((a) => [a.id, a])),
     pending: [...pending].sort((a, b) => a.createdAt - b.createdAt), day: day || [], owed: owed || [],
   };
+  const demo = cls.demo && <DemoBar ctx={ctx} viewing={viewing} onView={setViewing} onReset={(on) => { setViewing(''); onReset(on); }} />;
+  if (cls.demo && viewing) return <>{demo}{trouble && <p class="sign bad" role="alert">{trouble}</p>}<StudentApp key={viewing} classId={cls.id} me={viewing} embedded /></>;
   return <>
-    <Tabs now={tab} onPick={setTab} tabs={[['today', 'Bank day', ctx.pending.length], ['students', 'Students'], ['groups', 'Businesses'],
+    {demo}
+    <Tabs now={tab} onPick={setTab} tabs={[['today', 'Bank day', ctx.pending.length], ['outline', 'Outline'], ['students', 'Students'], ['groups', 'Businesses'],
       ['store', 'Store', ctx.owed.length], ['journal', 'Journal'], ['settings', 'Settings and export']]} />
     {trouble && <p class="sign bad" role="alert">{trouble}</p>}
     <main>
       {tab === 'today' && <Today ctx={ctx} />}
+      {tab === 'outline' && <Outline />}
       {tab === 'students' && <Students ctx={ctx} />}
       {tab === 'groups' && <Groups ctx={ctx} />}
       {tab === 'store' && <StoreDesk ctx={ctx} />}
       {tab === 'journal' && <Journals ctx={ctx} />}
-      {tab === 'settings' && <Settings ctx={ctx} onGone={onGone} />}
+      {tab === 'settings' && <Settings ctx={ctx} isOwner={isOwner} onGone={onGone} />}
     </main></>;
 }
 
@@ -96,14 +110,17 @@ function Today({ ctx }) {
   const { cls, s, open, members, day, pending } = ctx;
   const act = useAction();
   const [ask, setAsk] = useState(false);
-  const date = today();
-  const reason = NO_CLASS.includes(date) ? 'Today is spring break, when nothing moves.' : !isTuesday() ? 'Today is not a Tuesday.' : '';
-  const start = () => { setAsk(false); act.run(() => bank.openBank(cls.id, date)); };
+  const next = WEEKS.find((w) => w.date > cls.bankDate) || WEEKS[12];
+  const [demoWeek, setDemoWeek] = useState(next.n);
+  const date = cls.demo ? WEEKS[demoWeek - 1].date : today();
+  const reason = cls.demo ? '' : NO_CLASS.includes(date) ? 'Today is spring break, when nothing moves.' : !isTuesday() ? 'Today is not a Tuesday.' : '';
+  const start = () => { setAsk(false); act.run(() => bank.openBank(cls.id, date, cls.demo ? switchesFor(demoWeek) : {})); };
   const week = currentWeek(date);
   return <>
     <section class={`gate ${open ? 'open' : ''}`}>
       <div><h2>{open ? `The bank is open for ${niceDate(cls.bankDate)}` : 'The bank is closed'}</h2>
-        <p>{open ? 'Keep this page open during class. It settles student requests as they arrive. The bank closes by itself at midnight.' : `Open it when class starts. Week ${week.n}: ${week.idea}.`}</p></div>
+        <p>{open ? 'Keep this page open during class. It settles student requests as they arrive. The bank closes by itself at midnight.' : cls.demo ? 'Pick a week. Everything the plan has opened by then turns on.' : `Open it when class starts. Week ${week.n}: ${week.idea}.`}</p></div>
+      {!open && cls.demo && <Field label="Week"><select value={demoWeek} onChange={(e) => setDemoWeek(Number(e.currentTarget.value))}>{WEEKS.map((w) => <option key={w.n} value={w.n}>Week {w.n}, {niceDate(w.date)}</option>)}</select></Field>}
       {open ? <button class="quiet" disabled={act.busy} onClick={() => act.run(() => bank.closeBank(cls.id))}>Close the bank</button>
         : ask ? <span class="confirm">{reason} Open anyway? <button class="solid" onClick={start}>Open for today</button><button class="quiet" onClick={() => setAsk(false)}>Not now</button></span>
           : <button disabled={act.busy} onClick={() => (reason ? setAsk(true) : start())}>Open the bank</button>}
@@ -170,9 +187,9 @@ function Students({ ctx }) {
   const set = (m, c) => act.save(() => bank.updateMember(cls.id, m.id, c));
   const person = members.find((m) => m.id === chosen);
   return <>
-    <section class="gate open"><div><h2>Class code: <b class="code">{cls.code}</b></h2>
+    {!cls.demo && <section class="gate open"><div><h2>Class code: <b class="code">{cls.code}</b></h2>
       <p>{cls.joinOpen ? 'Students open an account with this code, a nickname and a password. Turn joining off once everyone is in.' : 'Joining is off. Nobody new can open an account.'}</p></div>
-      <button class="quiet" disabled={act.busy} onClick={() => act.run(() => bank.setJoining(cls, !cls.joinOpen))}>{cls.joinOpen ? 'Turn joining off' : 'Turn joining on'}</button></section>
+      <button class="quiet" disabled={act.busy} onClick={() => act.run(() => bank.setJoining(cls, !cls.joinOpen))}>{cls.joinOpen ? 'Turn joining off' : 'Turn joining on'}</button></section>}
     <section><div class="row between"><h2>{plural(members.length, 'student')}</h2>
       {loose > 0 && <button disabled={act.busy} onClick={() => act.run(() => bank.sortIntoGroups(cls.id, members, groups), (n) => `Sorted ${plural(n, 'student')} into groups.`)}>Sort {loose} into groups at random</button>}</div>
       <p class="fine">{groups.map((g) => `${g.name}: ${members.filter((m) => m.groupId === g.id).length}`).join(', ')}</p><Note action={act} />
@@ -202,7 +219,7 @@ function Person({ m, ctx, open, onClose }) {
         <Field label="Reason (the student sees this)"><input value={memo} maxLength={80} disabled={!open} onInput={(e) => setMemo(e.currentTarget.value)} /></Field>
         <button disabled={!open || act.busy || !(n > 0) || !memo.trim()}>Add</button><button type="button" class="quiet" disabled={!open || act.busy || !(n > 0) || !memo.trim()} onClick={() => change(-1)}>Take</button></div>
       {!open && <p class="fine">Open the bank to change credits.</p>}</form>
-    <div class="row"><Confirm ask="Their old password will stop working." yes="Make a new password" onYes={() => act.run(async () => setFresh(await bank.resetPassword(cls, m)))}>Reset password</Confirm>
+    <div class="row">{!cls.demo && <Confirm ask="Their old password will stop working." yes="Make a new password" onYes={() => act.run(async () => setFresh(await bank.resetPassword(cls, m)))}>Reset password</Confirm>}
       <Confirm ask={`Delete ${m.nickname}, their credits and their writing? This can’t be undone.`} yes="Delete student" onYes={() => act.run(async () => { await bank.removeMember(cls, m); onClose(); })}>Delete student</Confirm></div>
     {fresh && <p class="fresh">New password for {m.nickname}: <b class="code">{fresh}</b><small>Write it down now. It won’t be shown again, and they can change it after signing in.</small></p>}
     <Note action={act} />
@@ -265,7 +282,7 @@ function Journals({ ctx }) {
     <dl class="writing">{members.map((m) => <div key={m.id}><dt>{m.nickname}</dt><dd>{text(m) || <span class="nil">Nothing yet</span>}</dd></div>)}</dl></section>;
 }
 
-function Settings({ ctx, onGone }) {
+function Settings({ ctx, isOwner, onGone }) {
   const { cls, s } = ctx;
   const act = useAction();
   const set = (k, v) => act.save(() => bank.updateClass(cls.id, { [`settings.${k}`]: v }), 'Saved.');
@@ -290,6 +307,7 @@ function Settings({ ctx, onGone }) {
       <Field label="What the class fund is for"><Saved value={s.fundName} required maxLength={60} onSave={(v) => set('fundName', v)} /></Field>{num('fundGoal', 'Class fund goal', '', 1, 10000)}
       <Field label="In the class fund now" hint="Lower this when the class spends it."><Saved number value={cls.fund || 0} min={0} max={100000} onSave={(fund) => act.save(() => bank.updateClass(cls.id, { fund }), 'Saved.')} /></Field>
       <Field label="Class name"><Saved value={cls.name} required maxLength={60} onSave={(name) => act.save(() => bank.updateClass(cls.id, { name }), 'Saved.')} /></Field></div></section>
+    <Instructors isOwner={isOwner} />
     <DeleteClass cls={cls} onGone={onGone} /></>;
 }
 
@@ -299,4 +317,27 @@ function DeleteClass({ cls, onGone }) {
   return <section class="foot"><details><summary>Delete this class</summary><p>This deletes every account, transaction and journal entry in {cls.name}. Export first if you need any of it. It can’t be undone.</p>
     <Field label={`Type ${cls.name} to confirm`}><input value={typed} onInput={(e) => setTyped(e.currentTarget.value)} /></Field>
     <button class="danger solid" disabled={act.busy || typed.trim() !== cls.name} onClick={() => act.run(async () => { await bank.deleteClass(cls); onGone(); })}>Delete {cls.name}</button><Note action={act} /></details></section>;
+}
+
+function Instructors({ isOwner }) {
+  const staff = useLive(() => collection(db, 'staff'), []);
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [made, setMade] = useState(null);
+  const [pw, setPw] = useState('');
+  const act = useAction();
+  const own = useAction();
+  return <section><h2>Instructor accounts</h2>
+    <p>Each instructor can run every class, read all student writing, and see the outline and the demo class. {isOwner ? 'Only you can add or remove instructors.' : 'Only the site owner can add or remove instructors.'}</p>
+    {staff === null && isOwner && <p class="note bad">To add a TA, first publish the newest security rules in Firebase, then reload this page.</p>}
+    {staff?.length > 0 && <ul class="queue">{staff.map((p) => <li key={p.id}><span><b>{p.name}</b> {p.email}{!p.active && ' (access removed)'}</span>
+      {isOwner && (p.active ? <Confirm ask={`${p.name} will be locked out right away.`} yes="Remove access" onYes={() => act.run(() => bank.setInstructorActive(p.id, false))}>Remove access</Confirm>
+        : <button class="quiet" disabled={act.busy} onClick={() => act.run(() => bank.setInstructorActive(p.id, true))}>Restore access</button>)}</li>)}</ul>}
+    {isOwner && staff && <form class="deal" onSubmit={(e) => { e.preventDefault(); act.run(async () => { const password = await bank.addInstructor(email, name); setMade({ name, email, password }); setEmail(''); setName(''); }); }}>
+      <Field label="Name"><input value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} required /></Field><Field label="Email"><input type="email" value={email} onInput={(e) => setEmail(e.currentTarget.value)} required /></Field>
+      <button disabled={act.busy || !name.trim() || !email.trim()}>Add instructor</button></form>}
+    {made && <p class="fresh">{made.name} can use <b>Instructor sign-in</b> with {made.email} and this temporary password: <b class="code">{made.password}</b><small>Send it privately. It won’t be shown again. They can change it on this page after signing in.</small></p>}
+    <Note action={act} />
+    <details><summary>Change my password</summary><form onSubmit={(e) => { e.preventDefault(); own.run(async () => { await bank.changePassword(pw); setPw(''); }, 'Password changed.'); }}>
+      <Field label="New password"><input type="password" value={pw} autoComplete="new-password" onInput={(e) => setPw(e.currentTarget.value)} required /></Field><div><button disabled={own.busy}>Change password</button></div><Note action={own} /></form></details></section>;
 }

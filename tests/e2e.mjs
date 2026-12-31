@@ -142,12 +142,12 @@ try {
   step('market, store, shares and payout work');
 
   await btn(first, 'Journal').click();
-  await first.getByLabel('Week').selectOption('4');
-  await first.getByLabel('How did you divide').fill('I saved 4 credits so I can earn interest.');
+  assert.equal(await first.getByLabel('Week').locator('option').count(), 1, 'later weeks must stay hidden');
+  await first.getByLabel('People have jobs').fill('I saved 4 credits so I can earn interest.');
   await btn(first, 'Save').click(); await first.getByText('Saved.', { exact: true }).waitFor();
   await shot(first, 'student-journal');
   await btn(first, 'My bank').click(); await shot(first, 'student-bank');
-  await btn(t, 'Journal').click(); await t.getByLabel('Week').selectOption('4');
+  await btn(t, 'Journal').click(); await t.getByLabel('Week').selectOption('1');
   await t.getByText('I saved 4 credits').waitFor();
   await btn(t, 'Settings and export').click();
   const [dl] = await Promise.all([t.waitForEvent('download'), btn(t, 'Download spreadsheet').click()]);
@@ -172,7 +172,7 @@ try {
   await btn(t, 'Settings and export').click();
   await t.getByText('Delete this class').click(); await t.getByLabel('Type Practice class to confirm').fill('Practice class');
   await btn(t, 'Delete Practice class').click();
-  await t.getByText('Set up a class').waitFor();
+  await t.getByRole('heading', { name: 'Set up a class' }).waitFor();
   step('class deleted cleanly');
 } catch (e) {
   failed = true; console.error(e); console.error(problems.slice(0, 5));

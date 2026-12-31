@@ -14,6 +14,12 @@ A class economy for an elementary social studies methods course. Each student ha
 
 **Settings and export** turns on each part of the economy when the plan reaches it, changes any amount, and downloads files for grading.
 
+## Instructors, the outline and the demo class
+
+- The first instructor account owns the site. Under **Settings and export**, the owner can add other instructors, such as a TA, and remove their access. Other instructors can do everything else.
+- **Outline** shows the week-by-week teaching plan to instructors only. It is loaded once from a private file into the database. Never commit that file: everything in this repository and on the site can be read by students.
+- The **demo class** has 19 invented students and no class code. Open the bank for any week, act as any student, have the others take a turn, or start over from any week. All instructors share the one demo class.
+
 ## How the rules of the economy work
 
 - Pay, prices, interest, item costs, share price and class tax can all be changed.
@@ -24,7 +30,7 @@ A class economy for an elementary social studies methods course. Each student ha
 
 ## Privacy
 
-The app stores nicknames, never real names or email addresses for students. Keep your own list of who is who somewhere else. Nothing in this repository is secret: the Firebase settings are meant to be public, and `firestore.rules` protects the data. Only the instructor account can change credits.
+The app stores nicknames, never real names or email addresses for students. Keep your own list of who is who somewhere else. Nothing in this repository is secret: the Firebase settings are meant to be public, and `firestore.rules` protects the data. Only instructor accounts can change credits.
 
 If you change `firestore.rules`, paste the new version into the Firebase console (Firestore, then Rules) and publish it. Nothing here does that for you.
 
@@ -32,4 +38,4 @@ If you change `firestore.rules`, paste the new version into the Firebase console
 
 The source is in `web/`. GitHub Pages serves the built site from the top level of `main`, so after a change run `npm run build` and commit `index.html` and `assets/` too.
 
-`npm install`, then `npm run dev`. Tests need Java 25 and use a local copy of Firebase, never the real one: `npm test` checks the economy and the security rules, and `npm run test:e2e` runs a full class with 19 browsers (needs Playwright).
+`npm install`, then `npm run dev`. Tests need Java 25 and use a local copy of Firebase, never the real one: `npm test` checks the economy and the security rules, and `npm run test:e2e` runs a full class with 19 browsers, and `npm run test:e2e-staff` covers the TA account, outline and demo class (both need Playwright).

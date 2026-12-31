@@ -9,6 +9,7 @@ import {
 } from 'firebase/auth';
 import { auth as mainAuth, db as mainDb, withSecondAuth } from './firebase.js';
 import { books, interestDue, move, newAccount, Refusal, settle } from './engine.js';
+import { buildDemo } from './demo.js';
 import { SETTINGS, STORE } from './plan.js';
 
 let db = mainDb;
@@ -114,6 +115,50 @@ export async function claimSite(email, password) {
 }
 export const signInInstructor = (email, password) => signInWithEmailAndPassword(auth, email.trim(), password);
 export const forgotInstructor = (email) => sendPasswordResetEmail(auth, email.trim());
+
+// Gives someone else, such as a TA, their own instructor account.
+export async function addInstructor(rawEmail, name) {
+  const email = rawEmail.trim().toLowerCase();
+  const password = `${newPassword()}-${pick('23456789', 4)}`;
+  await withSecondAuth(async (a) => {
+    let user;
+    try {
+      ({ user } = await createUserWithEmailAndPassword(a, email, password));
+    } catch (e) {
+      if (e.code === 'auth/email-already-in-use') throw new Refusal('That email already has a Microville sign-in. If you removed this person before, use Restore access. Otherwise use a different email.');
+      throw e;
+    }
+    try {
+      await setDoc(at('staff', user.uid), { email, name: name.trim(), active: true });
+    } catch (e) {
+      await deleteUser(user).catch(() => {});
+      throw e;
+    }
+  });
+  return password;
+}
+export const setInstructorActive = (uid, active) => updateDoc(at('staff', uid), { active });
+
+// ---- The teaching outline -------------------------------------------------
+// It lives only in the database, because everything in the site's own files
+// can be read by anyone.
+export const weekId = (n) => `w${String(n).padStart(2, '0')}`;
+const DAY = ['date', 'title', 'summary', 'extra', 'teks', 'app', 'body'];
+export async function importOutline(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { data = null; }
+  const day = (d) => d && DAY.every((k) => typeof d[k] === 'string');
+  if (data?.microvilleOutline !== 1 || !Array.isArray(data.weeks) || !Array.isArray(data.notes)
+    || !data.weeks.length || !data.weeks.every((w) => Number.isInteger(w.n) && day(w.tue) && day(w.thu))) {
+    throw new Refusal('That is not a Microville outline file. Choose microville-outline.json.');
+  }
+  const batch = writeBatch(db);
+  for (const w of data.weeks) batch.set(at('guide', weekId(w.n)), { n: w.n, grade: String(w.grade), tue: w.tue, thu: w.thu });
+  batch.set(at('guide', 'notes'), { items: data.notes.map((x) => ({ title: String(x.title), body: String(x.body) })) });
+  await batch.commit();
+  return data.weeks.length;
+}
+export const saveGuide = (id, changes) => updateDoc(at('guide', id), changes);
 
 // ---- Student requests -----------------------------------------------------
 export function sendRequest(classId, memberId, { type, amount = 1, target = '', price = 0, memo = '' }) {
@@ -297,10 +342,10 @@ export async function setJoining(cls, open) {
   batch.update(at('codes', cls.code), { open });
   await batch.commit();
 }
-export function openBank(classId, date) {
+export function openBank(classId, date, switches = {}) {
   const end = new Date();
   end.setHours(23, 59, 59, 0);
-  return updateClass(classId, { bankDate: date, bankOpenUntil: Timestamp.fromDate(end) });
+  return updateClass(classId, { bankDate: date, bankOpenUntil: Timestamp.fromDate(end), ...Object.fromEntries(Object.entries(switches).map(([k, v]) => [`settings.${k}`, v])) });
 }
 export const closeBank = (classId) => updateClass(classId, { bankOpenUntil: Timestamp.fromMillis(0) });
 export const updateMember = (classId, m, changes) => updateDoc(at('classes', classId, 'members', m), changes);
@@ -370,24 +415,53 @@ export async function removeMember(cls, member) {
   links.forEach((d) => batch.delete(d.ref));
   batch.delete(at('classes', cls.id, 'members', member.id));
   batch.delete(at('classes', cls.id, 'accounts', member.id));
-  batch.delete(at('logins', `${member.code}_${member.slug}`));
+  if (!cls.demo) batch.delete(at('logins', `${member.code}_${member.slug}`));
   await batch.commit();
   await wipe(await Promise.all([mine('ledger'), mine('requests'), mine('reflections')]));
 }
 
 export async function deleteClass(cls) {
   const members = await getDocs(col('classes', cls.id, 'members'));
-  await setJoining(cls, false);
+  if (!cls.demo) await setJoining(cls, false);
   await wipe([
     await getDocs(query(col('users'), where('classId', '==', cls.id))),
     ...await Promise.all(['ledger', 'bizLedger', 'requests', 'reflections', 'accounts', 'groups'].map((n) => getDocs(col('classes', cls.id, n)))),
     members,
   ]);
   const batch = writeBatch(db);
-  members.forEach((m) => batch.delete(at('logins', `${m.data().code}_${m.data().slug}`)));
-  batch.delete(at('codes', cls.code));
+  if (!cls.demo) {
+    members.forEach((m) => batch.delete(at('logins', `${m.data().code}_${m.data().slug}`)));
+    batch.delete(at('codes', cls.code));
+  }
   batch.delete(at('classes', cls.id));
   await batch.commit();
+}
+
+// ---- Demo class -----------------------------------------------------------
+// One shared practice class with a fixed id and no class code, so no student
+// can ever join it or see it.
+export const DEMO = 'demo';
+export async function startDemo(week, old) {
+  if (old) await deleteClass(old);
+  else if ((await getDoc(at('classes', DEMO))).exists()) return DEMO;
+  const d = buildDemo(week);
+  const noon = (date, i) => Timestamp.fromMillis(new Date(`${date}T12:00:00`).getTime() + i * 1000);
+  // The class comes first: the rules look it up before accepting demo journals.
+  await setDoc(at('classes', DEMO), { ...d.cls, bankOpenUntil: Timestamp.fromMillis(0), createdAt: serverTimestamp() });
+  const writes = [
+    ...d.groups.map(({ id, ...g }) => [at('classes', DEMO, 'groups', id), g]),
+    ...d.members.map(({ id, ...m }) => [at('classes', DEMO, 'members', id), { ...m, joinedAt: serverTimestamp() }]),
+    ...Object.entries(d.accounts).map(([id, a]) => [at('classes', DEMO, 'accounts', id), a]),
+    ...d.ledger.map((l, i) => [doc(col('classes', DEMO, 'ledger'), l.key || `h${i}`), { ...l.row, at: noon(l.row.date, i) }]),
+    ...d.bizLedger.map((l, i) => [at('classes', DEMO, 'bizLedger', `h${i}`), { ...l, at: noon(l.date, i) }]),
+    ...d.reflections.map((r) => [at('classes', DEMO, 'reflections', `${r.memberId}_${r.week}`), { ...r, updatedAt: serverTimestamp() }]),
+  ];
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = writeBatch(db);
+    writes.slice(i, i + 400).forEach(([ref, data]) => batch.set(ref, data));
+    await batch.commit();
+  }
+  return DEMO;
 }
 
 export async function fetchAll(classId, names) {

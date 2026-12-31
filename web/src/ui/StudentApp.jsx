@@ -4,7 +4,7 @@ import { db } from '../lib/firebase.js';
 import { changePassword, saveReflection, sendRequest, takeBack, updateGroup } from '../lib/bank.js';
 import { byTime } from '../lib/export.js';
 import { cr, holdings, interestDue } from '../lib/engine.js';
-import { currentWeek, FINAL, niceDate, WEEKS } from '../lib/plan.js';
+import { currentWeek, FINAL, niceDate, today, WEEKS } from '../lib/plan.js';
 import { Field, Ledger, Note, Num, Saved, Street, Tabs, useAction, useLive } from './shared.jsx';
 
 const NAMES = {
@@ -12,7 +12,7 @@ const NAMES = {
   product: 'Buy', buyShares: 'Buy shares', sellShares: 'Sell shares',
 };
 
-export function StudentApp({ classId, me, onSignOut }) {
+export function StudentApp({ classId, me, onSignOut, embedded = false }) {
   const base = ['classes', classId];
   const mine = (name) => () => query(collection(db, ...base, name), where('memberId', '==', me));
   const cls = useLive(() => doc(db, ...base), [classId]);
@@ -47,14 +47,14 @@ export function StudentApp({ classId, me, onSignOut }) {
     <Tabs tabs={tabs} now={shown} onPick={setTab} />
     <p class={`sign ${open ? 'open' : ''}`}>{open ? 'The bank is open. Credits can move today.' : 'The bank is closed. Credits move only on Tuesdays in class.'}</p>
     <main>
-      {shown === 'bank' && <Bank ctx={ctx} ledger={ledger} requests={requests} onSignOut={onSignOut} />}
+      {shown === 'bank' && <Bank ctx={ctx} ledger={ledger} requests={requests} onSignOut={onSignOut} embedded={embedded} />}
       {shown === 'store' && <Store ctx={ctx} />}
       {shown === 'town' && <Town ctx={ctx} />}
       {shown === 'journal' && <Journal ctx={ctx} notes={notes} />}
     </main></div>;
 }
 
-function Bank({ ctx, ledger, requests, onSignOut }) {
+function Bank({ ctx, ledger, requests, onSignOut, embedded }) {
   const { s, open, account, groups, classId } = ctx;
   const next = interestDue(account, '', s.interestPer);
   const invested = holdings(account, groups);
@@ -78,7 +78,7 @@ function Bank({ ctx, ledger, requests, onSignOut }) {
       {s.marketOn && <PayClassmate ctx={ctx} open={open} />}
     </div>
     <section><h2>Account history</h2><Ledger rows={rows} empty="Nothing yet. Your first credits arrive on a Tuesday." /></section>
-    <Password onSignOut={onSignOut} />
+    {!embedded && <Password onSignOut={onSignOut} />}
   </>;
 }
 
@@ -176,8 +176,10 @@ function Shop({ g, i, ctx }) {
 }
 
 function Journal({ ctx, notes }) {
-  const [n, setN] = useState(currentWeek().n);
-  const all = [...WEEKS, FINAL];
+  // Later weeks stay hidden, so nobody reads ahead. The demo shows them all.
+  const { demo, bankDate } = ctx.cls;
+  const all = [...WEEKS, FINAL].filter((w) => demo || w.n === 1 || w.date <= today());
+  const [n, setN] = useState(currentWeek(demo && bankDate ? bankDate : today()).n);
   const week = all.find((w) => w.n === n);
   const note = notes.find((x) => x.week === n);
   return <section class="journal"><h2>Journal</h2>

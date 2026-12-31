@@ -103,3 +103,16 @@ progress { width: 100%; height: 1rem; accent-color: var(--pine); }
 .grid { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
 .writing { margin: 0; } .writing div { display: grid; grid-template-columns: minmax(6rem, 10rem) 1fr; gap: 1rem; padding: .7rem 0; border-top: 1px solid var(--rule); } .writing dt { font-weight: 700; overflow-wrap: anywhere; } .writing dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .foot { border-top: 1px solid var(--rule); padding-top: 1rem; justify-items: start; } summary { cursor: pointer; font-weight: 700; padding: .4rem 0; } details[open] { display: grid; gap: .75rem; } 
+
+/* Outline */
+.weeks article { display: grid; grid-template-columns: 7rem 1fr 1fr; gap: 1rem 1.75rem; padding: 1.1rem 0; border-top: 1px solid var(--rule); }
+.weeks article > div { display: grid; gap: .35rem; align-content: start; justify-items: start; } .weeks h3 small, .day h3 small { font-family: var(--body); font-weight: 400; }
+.days { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); align-items: start; }
+.day { display: grid; gap: .75rem; } .prose { display: grid; gap: .75rem; } .prose ol, .prose ul { margin: 0; padding-left: 1.4rem; display: grid; gap: .5rem; }
+.inapp { background: var(--bar); border-radius: 8px; padding: .8rem 1rem; } h4 { margin: 0 0 .25rem; font: 700 1rem var(--display); }
+@media (max-width: 48rem) { .weeks article { grid-template-columns: 1fr; } .weeks .wk { display: flex; align-items: center; gap: .75rem; } }
+
+/* Demo class */
+.demo { background: #fff3cf; border-bottom: 1.5px solid #e0c46c; padding: .8rem clamp(1rem, 4vw, 2rem); } .demo > * { width: 100%; max-width: 64rem; margin-inline: auto; } .demo .note.bad { color: #9d2a18; }
+.demo details { flex: none; }
+[hidden] { display: none !important; }

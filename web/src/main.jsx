@@ -24,10 +24,11 @@ function App() {
 function Inside({ uid }) {
   const owner = useLive(() => doc(db, 'config', 'owner'), [], { settled: true });
   const link = useLive(() => doc(db, 'users', uid), [uid], { settled: true });
-  if (owner === undefined || link === undefined) return <p class="wait">Opening Microville…</p>;
-  if (owner?.uid === uid) return <InstructorApp onSignOut={leave} />;
+  const staff = useLive(() => doc(db, 'staff', uid), [uid]);
+  if (owner === undefined || link === undefined || staff === undefined) return <p class="wait">Opening Microville…</p>;
+  if (owner?.uid === uid || staff?.active) return <InstructorApp isOwner={owner?.uid === uid} onSignOut={leave} />;
   if (link) return <StudentApp classId={link.classId} me={link.memberId} onSignOut={leave} />;
-  return <div class="wait"><p>This sign-in is not connected to a class. If your instructor just gave you a new password, sign out and use that one.</p><button onClick={leave}>Sign out</button></div>;
+  return <div class="wait"><p>This sign-in is not connected to a class. If you were just given a new password, sign out and use that one.</p><button onClick={leave}>Sign out</button></div>;
 }
 
 render(<App />, document.getElementById('app'));

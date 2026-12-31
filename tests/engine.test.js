@@ -74,3 +74,15 @@ test('exports defuse spreadsheet formulas and HTML', () => {
   assert.equal(gradingRows(data)[1][3], 1);
   assert.ok(!portfolioHtml({ name: 'C' }, data).includes('<script>'));
 });
+
+test('the demo class is consistent at every starting week', async () => {
+  const { buildDemo } = await import('../web/src/lib/demo.js');
+  for (const { n } of WEEKS) {
+    const d = buildDemo(n);
+    for (const m of d.members) assert.ok(d.accounts[m.id].cash >= 0 && d.accounts[m.id].savings >= 0);
+    for (const g of d.groups) {
+      assert.ok(g.cash >= 0 && g.sharesSold <= 10);
+      assert.equal(d.members.reduce((t, m) => t + (d.accounts[m.id].shares[g.id] || 0), 0), g.sharesSold);
+    }
+  }
+});

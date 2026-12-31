@@ -57,6 +57,9 @@ export const SWITCHES = [
   ['sharesOn', 'Shares', 'Week 7, March 9'],
 ];
 
+const OPENS = { marketOn: 2, storeOn: 3, savingsOn: 4, businessOn: 7, sharesOn: 7 };
+export const switchesFor = (week) => Object.fromEntries(Object.entries(OPENS).filter(([, w]) => week >= w).map(([k]) => [k, true]));
+
 export const pad = (n) => String(n).padStart(2, '0');
 export const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const isTuesday = (d = new Date()) => d.getDay() === 2;

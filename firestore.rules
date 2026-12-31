@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Microville security rules.
 //
-// The one idea behind this file: only the instructor's account can change
+// The one idea behind this file: only an instructor's account can change
 // credits. Students never write a balance. They file a request ("save 5",
 // "buy a seat choice"), and the instructor's open page settles it.
 service cloud.firestore {
@@ -14,6 +14,13 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/config/owner)
         && get(/databases/$(database)/documents/config/owner).data.uid == request.auth.uid;
+    }
+
+    // The site owner, plus anyone the owner has given an instructor account.
+    function isStaff() {
+      return isOwner() || (signedIn()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true);
     }
 
     // The signed-in student's link to a class. Missing for strangers.
@@ -30,6 +37,7 @@ service cloud.firestore {
     function classData(c) {
       return get(/databases/$(database)/documents/classes/$(c)).data;
     }
+    function demoStaff(c) { return isStaff() && classData(c).get('demo', false) == true; }
     function bankOpen(c) { return request.time < classData(c).bankOpenUntil; }
 
     // ---- Instructor -------------------------------------------------------
@@ -43,22 +51,37 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
     }
 
+    // Other instructors, such as a TA. Only the owner can add or remove them.
+    match /staff/{uid} {
+      allow get: if (signedIn() && request.auth.uid == uid) || isStaff();
+      allow list: if isStaff();
+      allow delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['name', 'email', 'active'])
+        && request.resource.data.active is bool;
+    }
+
+    // The teaching outline. Students must never be able to read this.
+    match /guide/{id} {
+      allow read, write: if isStaff();
+    }
+
     // ---- Signing in and joining -------------------------------------------
     // Readable one at a time by someone who already knows the code. Never listable.
     match /codes/{code} {
       allow get: if true;
-      allow list, write: if isOwner();
+      allow list, write: if isStaff();
     }
     // Which password version a nickname is on. Holds only a number.
     match /logins/{key} {
       allow get: if true;
-      allow list, write: if isOwner();
+      allow list, write: if isStaff();
     }
 
     match /users/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
-      allow list, update, delete: if isOwner();
-      allow create: if isOwner() || (
+      allow list, update, delete: if isStaff();
+      allow create: if isStaff() || (
         signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['classId', 'memberId'])
         && request.resource.data.memberId == uid
@@ -68,14 +91,14 @@ service cloud.firestore {
     }
 
     match /classes/{c} {
-      allow get: if isOwner() || inClass(c);
-      allow list, write: if isOwner();
+      allow get: if isStaff() || inClass(c);
+      allow list, write: if isStaff();
 
       // What classmates may see about each other: nickname, group and job.
       match /members/{m} {
-        allow read: if isOwner() || inClass(c);
-        allow update, delete: if isOwner();
-        allow create: if isOwner() || validJoin(c, m, request.resource.data);
+        allow read: if isStaff() || inClass(c);
+        allow update, delete: if isStaff();
+        allow create: if isStaff() || validJoin(c, m, request.resource.data);
       }
       function validJoin(c, m, d) {
         let code = get(/databases/$(database)/documents/codes/$(d.code)).data;
@@ -94,9 +117,9 @@ service cloud.firestore {
 
       // Balances: private to each student and the instructor.
       match /accounts/{m} {
-        allow get: if isOwner() || isStudent(c, m);
-        allow list, update, delete: if isOwner();
-        allow create: if isOwner() || (
+        allow get: if isStaff() || isStudent(c, m);
+        allow list, update, delete: if isStaff();
+        allow create: if isStaff() || (
           signedIn() && request.auth.uid == m
           && !exists(/databases/$(database)/documents/classes/$(c)/members/$(m))
           && existsAfter(/databases/$(database)/documents/classes/$(c)/members/$(m))
@@ -109,17 +132,18 @@ service cloud.firestore {
       }
 
       match /ledger/{id} {
-        allow read: if isOwner() || isStudent(c, resource.data.memberId);
-        allow write: if isOwner();
+        allow read: if isStaff() || isStudent(c, resource.data.memberId);
+        allow write: if isStaff();
       }
 
       match /requests/{id} {
-        allow read: if isOwner() || isStudent(c, resource.data.memberId);
-        allow update: if isOwner();
+        allow read: if isStaff() || isStudent(c, resource.data.memberId);
+        allow update: if isStaff();
         // A student may take back a request that has not been settled.
-        allow delete: if isOwner()
+        allow delete: if isStaff()
           || (isStudent(c, resource.data.memberId) && resource.data.status == 'pending');
-        allow create: if isStudent(c, request.resource.data.memberId)
+        // In the demo class, an instructor may act as any of the fake students.
+        allow create: if (isStudent(c, request.resource.data.memberId) || demoStaff(c))
           && bankOpen(c)
           && validRequest(request.resource.data);
       }
@@ -136,9 +160,9 @@ service cloud.firestore {
 
       // A group runs its own business, but only the instructor touches its credits.
       match /groups/{g} {
-        allow read: if isOwner() || inClass(c);
-        allow create, delete: if isOwner();
-        allow update: if isOwner() || (
+        allow read: if isStaff() || inClass(c);
+        allow create, delete: if isStaff();
+        allow update: if isStaff() || (
           inClass(c)
           && get(/databases/$(database)/documents/classes/$(c)/members/$(link().memberId)).data.groupId == g
           && bankOpen(c)
@@ -151,15 +175,15 @@ service cloud.firestore {
         );
       }
       match /bizLedger/{id} {
-        allow read: if isOwner() || inClass(c);
-        allow write: if isOwner();
+        allow read: if isStaff() || inClass(c);
+        allow write: if isStaff();
       }
 
       // Weekly sentences and the final explanation: private to the writer.
       match /reflections/{id} {
-        allow read: if isOwner() || isStudent(c, resource.data.memberId);
-        allow delete: if isOwner();
-        allow create, update: if isStudent(c, request.resource.data.memberId)
+        allow read: if isStaff() || isStudent(c, resource.data.memberId);
+        allow delete: if isStaff();
+        allow create, update: if (isStudent(c, request.resource.data.memberId) || demoStaff(c))
           && request.resource.data.keys().hasOnly(['memberId', 'week', 'text', 'updatedAt'])
           && request.resource.data.week is int
           && request.resource.data.week >= 1 && request.resource.data.week <= 14

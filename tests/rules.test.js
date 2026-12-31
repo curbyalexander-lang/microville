@@ -175,6 +175,66 @@ test('password reset keeps the account and retires the old sign-in', async () =>
   assert.deepEqual((await getDoc(at(ann, 'accounts', A))).data(), before);
 });
 
+test('a TA can run the class, but cannot add instructors or take over', async () => {
+  const ta = person('ta');
+  await denied(ann.do(() => bank.addInstructor('sneaky@example.com', 'Sneaky')));
+  await denied(setDoc(doc(ann.db, 'staff', ann.auth.currentUser.uid), { name: 'x', email: 'x', active: true }));
+  const pw = await teacher.do(() => bank.addInstructor('TA@example.com', 'Sam'));
+  await assert.rejects(teacher.do(() => bank.addInstructor('ta@example.com', 'Sam')), /already has/);
+  await ta.do(() => bank.signInInstructor('ta@example.com', pw));
+  const T = ta.auth.currentUser.uid;
+  await ta.do(() => bank.openBank(c, '2027-03-02'));
+  assert.equal((await ta.do(() => bank.payday(c, '2027-03-02', { savingsOn: false }, [{ memberId: A, pay: 10 }]))).people, 1);
+  await ta.do(() => bank.resetPassword(cls, { id: B, code, slug: 'moss' }));
+  await denied(ta.do(() => bank.addInstructor('friend@example.com', 'Friend')));
+  await denied(setDoc(doc(ta.db, 'config', 'owner'), { uid: T, at: serverTimestamp() }));
+  await denied(deleteDoc(doc(ta.db, 'config', 'owner')));
+  // An instructor may not act as a student in a real class.
+  await denied(ta.do(() => bank.sendRequest(c, A, { type: 'donate', amount: 1 })));
+  await denied(teacher.do(() => bank.saveReflection(c, A, 2, 'forged')));
+  // The TA's page can settle requests.
+  await ann.do(() => bank.sendRequest(c, A, { type: 'deposit', amount: 2 }));
+  const id = (await getDocs(query(collection(teacher.db, 'classes', c, 'requests'), where('status', '==', 'pending')))).docs[0].id;
+  const m = await members(); const before = await acct(A);
+  assert.equal(await ta.do(() => bank.settleRequest(c, id, m)), 'done');
+  assert.equal(await teacher.do(() => bank.settleRequest(c, id, m)), 'gone');
+  assert.equal((await acct(A)).savings, before.savings + 2);
+  await teacher.do(() => bank.setInstructorActive(T, false));
+  await denied(getDoc(at(ta)));
+  await denied(getDocs(collection(ta.db, 'guide')));
+});
+
+test('students and strangers cannot reach the outline, the staff list or the demo class', async () => {
+  const day = { date: '2027-01-26', title: 'T', summary: '', extra: '', teks: '', app: '', body: '' };
+  await assert.rejects(teacher.do(() => bank.importOutline('{}')), /not a Microville outline/);
+  await teacher.do(() => bank.importOutline(JSON.stringify({ microvilleOutline: 1, weeks: [{ n: 1, grade: 'K', tue: day, thu: day }], notes: [] })));
+  assert.equal(await teacher.do(() => bank.startDemo(8)), 'demo');
+  for (const p of [ann, stranger]) {
+    await denied(getDocs(collection(p.db, 'guide')));
+    await denied(getDoc(doc(p.db, 'guide', 'w01')));
+    await denied(getDocs(collection(p.db, 'staff')));
+    await denied(getDoc(doc(p.db, 'classes', 'demo')));
+    await denied(getDocs(collection(p.db, 'classes', 'demo', 'members')));
+    await denied(getDocs(collection(p.db, 'classes')));
+    await denied(setDoc(doc(p.db, 'classes', 'demo', 'requests', 'x'), { memberId: 'demo01', type: 'donate', amount: 1, target: '', price: 0, memo: '', status: 'pending', createdAt: serverTimestamp() }));
+  }
+  await assert.rejects(stranger.do(() => bank.join('', 'Ivy', 'password-x')), /No class has that code/);
+  // Demo balances must equal the last line of each fake student's history.
+  const demo = await teacher.do(() => bank.fetchAll('demo', ['accounts', 'ledger']));
+  assert.equal(demo.accounts.length, 19);
+  for (const a of demo.accounts) {
+    const mine = demo.ledger.filter((l) => l.memberId === a.id);
+    assert.equal(mine.reduce((n, l) => n + l.cash, 0), a.cash);
+    assert.equal(mine.reduce((n, l) => n + l.savings, 0), a.savings);
+  }
+  await teacher.do(() => bank.openBank('demo', '2027-03-23', { sharesOn: true }));
+  await teacher.do(() => bank.sendRequest('demo', 'demo01', { type: 'donate', amount: 1 }));
+  await teacher.do(() => bank.startDemo(3, { id: 'demo', demo: true }));
+  await teacher.do(() => bank.startDemo(1, { id: 'demo', demo: true }));
+  assert.equal((await teacher.do(() => bank.fetchAll('demo', ['ledger', 'requests']))).ledger.length, 0);
+  await teacher.do(() => bank.deleteClass({ id: 'demo', demo: true }));
+});
+
 test('removing a student and deleting a class leave nothing behind', async () => {
   await teacher.do(() => bank.removeMember(cls, { id: B, ...(cls && { code, slug: 'moss' }), nickname: 'Moss' }));
   await denied(getDoc(doc(bo.db, 'classes', c)));
